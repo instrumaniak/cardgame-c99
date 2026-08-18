@@ -6,6 +6,8 @@ Port the C++17 raylib roguelike card-dungeon crawler to C99, preserving the exac
 
 ## System Dependencies
 
+cJSON, uthash and Criterion are **used as system dependencies** (installed via the package manager, not vendored). raylib is the only vendored dependency.
+
 - **cJSON**: `/usr/include/cjson/cJSON.h`, link with `-lcjson`
 - **uthash**: `/usr/include/uthash.h` (header-only, for hash maps)
 - **Criterion**: `/usr/include/criterion/criterion.h`, link with `-lcriterion`

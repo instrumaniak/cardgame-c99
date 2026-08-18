@@ -1,0 +1,11 @@
+build/
+*.o
+*.d
+*.swp
+*.swo
+*~
+.DS_Store
+save.json
+
+assets/
+vendor/

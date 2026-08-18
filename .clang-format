@@ -1,0 +1,48 @@
+---
+Language: C
+BasedOnStyle: LLVM
+
+# 2-space indent
+IndentWidth: 2
+ContinuationIndentWidth: 2
+
+# K&R braces
+BreakBeforeBraces: Attach
+
+# Line length
+ColumnLimit: 100
+
+# Short forms
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+
+# Alignment
+AlignAfterOpenBracket: BlockIndent
+BinPackArguments: false
+BinPackParameters: false
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AlignOperands: Align
+AlignTrailingComments: true
+
+# Spacing
+SpaceAfterCStyleCast: false
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeParens: ControlStatements
+SpaceInEmptyParentheses: false
+
+# Includes (don't reorder — C projects are sensitive to include order)
+SortIncludes: Never
+IncludeBlocks: Preserve
+
+# Pointer alignment (right = pointer belongs to the variable)
+DerivePointerAlignment: false
+PointerAlignment: Right
+
+# Penalty settings (encourage short functions)
+PenaltyBreakAssignment: 2
+PenaltyBreakBeforeFirstCallParameter: 19
+PenaltyBreakComment: 300
+PenaltyBreakFirstLessLess: 120
+PenaltyBreakString: 1000
