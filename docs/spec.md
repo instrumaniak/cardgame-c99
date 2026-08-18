@@ -80,8 +80,8 @@ const float CARD_ROUNDNESS = 0.08f;
 
 ```c
 // src/core/types.h
-#ifndef TYPES_H
-#define TYPES_H
+#ifndef CARDGAME_CORE_TYPES_H
+#define CARDGAME_CORE_TYPES_H
 
 #include "raylib.h"
 
@@ -111,7 +111,7 @@ typedef struct {
   int spriteH;
 } GameCard;
 
-#endif // TYPES_H
+#endif // CARDGAME_CORE_TYPES_H
 ```
 
 ```c
@@ -147,6 +147,8 @@ CombatResult applyDamage(int baseDamage, const PlayerState *player,
   return result;
 }
 ```
+
+> **Important:** The `applyDamage` snippet above is a *style illustration only*. It is intentionally simplified. The Phase 2 port of `logic/combat.c` must reproduce the full behavior of `../cardgame-raylib/src/logic/combat.cpp`: Dragon Wing shield override, Emerald gold gain, Ring of Courage survival bonus (`dodged` and `goldGained` result fields), plus the other helpers `applyToShield`, `checkInvisibilityCloak`, `calcMaxHp`.
 
 ## Project Structure
 
@@ -265,11 +267,11 @@ typedef struct {
   UT_hash_handle hh;   // uthash handle
 } CardRegistryEntry;
 
-// Usage:
+// Usage (HASH_FIND_STR is the idiomatic form for string keys):
 CardRegistryEntry *reg = NULL;
 CardRegistryEntry *entry;
 char *searchKey = "forest";
-HASH_FIND(hh, reg, searchKey, strlen(searchKey), entry);
+HASH_FIND_STR(reg, searchKey, entry);
 ```
 
 ### 4. Screen Vtable (replaces virtual dispatch)
@@ -328,8 +330,8 @@ Test(Combat, ApplyDamageNoShield) {
 
   CombatResult result = applyDamage(3, &player, NULL, 0);
 
-  assert_int_eq(result.damageToPlayer, 3);
-  assert_int_eq(result.shieldAbsorbed, 0);
+  cr_assert_eq(result.damageToPlayer, 3);
+  cr_assert_eq(result.shieldAbsorbed, 0);
 }
 
 Test(Combat, ApplyDamageWithShield) {
@@ -340,9 +342,9 @@ Test(Combat, ApplyDamageWithShield) {
 
   CombatResult result = applyDamage(3, &player, NULL, 0);
 
-  assert_int_eq(result.damageToPlayer, 0);
-  assert_int_eq(result.shieldAbsorbed, 3);
-  assert_int_eq(result.playerShieldRemaining, 2);
+  cr_assert_eq(result.damageToPlayer, 0);
+  cr_assert_eq(result.shieldAbsorbed, 3);
+  cr_assert_eq(result.playerShieldRemaining, 2);
 }
 
 Test(Combat, ApplyDamageKillsPlayer) {
@@ -353,26 +355,30 @@ Test(Combat, ApplyDamageKillsPlayer) {
 
   CombatResult result = applyDamage(5, &player, NULL, 0);
 
-  assert_int_eq(result.damageToPlayer, 5);
+  cr_assert_eq(result.damageToPlayer, 5);
 }
 ```
 
 **Key Criterion APIs:**
 - `Test(SuiteName, TestName)` — defines a test case
-- `assert_int_eq(a, b)` — integer equality
-- `assert_float_eq(a, b, eps)` — float equality with epsilon
-- `assert_string_equal(a, b)` — string equality
+- `cr_assert_eq(a, b)` — integer equality
+- `cr_assert_neq(a, b)` — integer inequality
+- `cr_assert_float_eq(a, b, eps)` — float equality with epsilon
+- `cr_assert_str_eq(a, b)` — string equality
 - `cr_assert(cond)` — generic assertion
 - `cr_assert_fail(msg)` — explicit failure
+
+> Note: Criterion's assertion macros are prefixed with `cr_` (e.g. `cr_assert_eq`). The older, unprefixed forms (`assert_int_eq`, `assert_float_eq`, `assert_string_equal`) do NOT exist in Criterion 2.4.x and must not be used.
 
 **Running tests:**
 ```bash
 # Compile and run all tests in a file
-gcc -std=c99 -g -O0 -I src tests/test_combat.c src/logic/*.c -lcriterion -o test_combat
+# Note: -lcjson is required because src/logic/account.c uses cJSON functions.
+gcc -std=c99 -g -O0 -I src -I vendor/raylib tests/test_combat.c src/logic/*.c -lcriterion -lcjson -o test_combat
 ./test_combat
 
 # Or run all tests at once (Criterion auto-discovers Test() macros)
-gcc -std=c99 -g -O0 -I src tests/*.c src/logic/*.c src/data/*.c src/anim/*.c -lcriterion -o run_tests
+gcc -std=c99 -g -O0 -I src -I vendor/raylib tests/*.c src/logic/*.c src/data/*.c src/anim/*.c -lcriterion -lcjson -o run_tests
 ./run_tests
 ```
 
@@ -381,8 +387,8 @@ gcc -std=c99 -g -O0 -I src tests/*.c src/logic/*.c src/data/*.c src/anim/*.c -lc
 | doctest (C++) | Criterion (C99) |
 |---|---|
 | `TEST_CASE("name")` | `Test(Suite, Name)` |
-| `CHECK(a == b)` | `assert_int_eq(a, b)` |
-| `CHECK(a != b)` | `cr_assert(a != b)` |
+| `CHECK(a == b)` | `cr_assert_eq(a, b)` |
+| `CHECK(a != b)` | `cr_assert_neq(a, b)` |
 | `SUBCASE("name")` | `cr_test_suite()` (subtests) |
 
 ## Implementation Phases
@@ -402,7 +408,10 @@ gcc -std=c99 -g -O0 -I src tests/*.c src/logic/*.c src/data/*.c src/anim/*.c -lc
 - `data/game_data.h/c` — cJSON-based JSON loading
 - uthash-based registries (CardRegistry, ItemRegistry, HeroRegistry, LevelRegistry, BiomeRegistry)
 
-### Phase 2: Logic Layer (pure C, no raylib)
+### Phase 2: Logic Layer (no raylib linking)
+
+Pure C — depends only on raylib *headers* via `core/types.h` (which includes `raylib.h` for `Color`/`Rectangle`/etc.); it must never call raylib functions or link `-lraylib`.
+
 - `logic/account.h/c` — save/load with cJSON
 - `logic/combat.h/c` — damage calculations
 - `logic/items.h/c` — item modifiers and combos
@@ -517,7 +526,7 @@ LDFLAGS += -lraylib -lcjson -lm -lpthread -ldl -lrt -lX11
 #------------------------------------------------------------------------------------
 TEST_CFLAGS  := -std=c99 -Wall -Wextra -g -O0
 TEST_CFLAGS  += -I src -I vendor/raylib -I /usr/include/cjson
-TEST_LDFLAGS := -lcriterion -lm
+TEST_LDFLAGS := -lcriterion -lcjson -lm
 
 TEST_SRC := tests/test_board_gen.c \
             tests/test_card_effects.c \
@@ -575,6 +584,9 @@ debug: $(PROJECT_BUILD)/$(PROJECT_NAME)
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
 
+# Note: tests are run from the repo root. test_game_data.c reads
+# assets/data/*.json via relative paths, so run_tests must not be
+# launched from inside build/ (make test handles this).
 $(TEST_TARGET): $(TEST_SRC) $(TEST_LOGIC_SRC) $(TEST_DATA_SRC) $(TEST_ANIM_SRC) | $(PROJECT_BUILD)
 	$(CC) $(TEST_CFLAGS) -o $@ $^ $(TEST_LDFLAGS)
 
@@ -588,10 +600,10 @@ clean:
 # Code formatting (clang-format)
 #------------------------------------------------------------------------------------
 format:
-	clang-format -i src/**/*.c src/**/*.h tests/**/*.c
+	clang-format -i src/main.c src/*/*.c src/*/*.h tests/*.c
 
 format-check:
-	clang-format --dry-run --Werror src/**/*.c src/**/*.h tests/**/*.c
+	clang-format --dry-run --Werror src/main.c src/*/*.c src/*/*.h tests/*.c
 
 #------------------------------------------------------------------------------------
 # Include dependency files (auto-generated by -MMD -MP)
