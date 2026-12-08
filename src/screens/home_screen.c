@@ -18,8 +18,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HOME_START_BTN_W 196.0f
-#define HOME_START_BTN_H 50.0f
 #define HOME_CLICK_PAD 4.0f
 
 typedef struct {
@@ -27,13 +25,14 @@ typedef struct {
   Account account;
   HeroArray heroes;
   int selectedIndex;
-  Button startButton;
   HeroRegistry heroReg;
   float pulseTime;
 
   bool dragging;
+  bool dragMoved;
   Vector2 dragOffset;
   Vector2 dragPosition;
+  Vector2 dragStartPos;
   int dragSourceIndex;
   bool dropSlotHover;
 } HomeScreenState;
@@ -58,14 +57,6 @@ static void slugToDisplayName(const char *slug, char *out, size_t outSize) {
     }
   }
   out[write] = '\0';
-}
-
-static void recalcLayout(HomeScreenState *st) {
-  float dropY = MENU_BAR_H + 60.0f;
-  float heroGridY = dropY + DROP_CARD_H + 16.0f;
-  float btnX = (DESIGN_WIDTH - HOME_START_BTN_W) / 2.0f;
-  float btnY = heroGridY + HERO_GRID_ROWS * (HOME_HERO_CARD_H + HERO_GRID_GAP) + 20.0f;
-  st->startButton.bounds = (Rectangle){btnX, btnY, HOME_START_BTN_W, HOME_START_BTN_H};
 }
 
 static void buildHeroGrid(HomeScreenState *st) {
@@ -119,10 +110,11 @@ static void homeScreenOnEnter(Screen *self) {
   st->selectedIndex = -1;
   st->pulseTime = 0.0f;
   st->dragging = false;
+  st->dragMoved = false;
+  st->dragSourceIndex = -1;
   st->dropSlotHover = false;
 
   buildHeroGrid(st);
-  recalcLayout(st);
 }
 
 static void homeScreenOnExit(Screen *self) {
@@ -139,8 +131,6 @@ static void homeScreenUpdate(Screen *self, float dt) {
   st->pulseTime += dt;
 
   Vector2 mousePos = virtualMousePosition(st->base.layout);
-
-  st->startButton.hovered = CheckCollisionPointRec(mousePos, st->startButton.bounds);
 
   if (st->dragging) {
     handleDragMove(st, mousePos);
@@ -184,24 +174,12 @@ static void homeScreenDraw(Screen *self) {
     st->dragSourceIndex
   );
 
-  drawStartButton(st->base.res, &st->startButton);
-
   if (st->dragging && st->dragSourceIndex >= 0 && st->dragSourceIndex < st->heroes.count) {
     drawDraggedHero(st->base.res, &st->heroes.items[st->dragSourceIndex], st->dragPosition);
   }
 }
 
 static void handleClick(HomeScreenState *st, Vector2 mousePos) {
-  if (CheckCollisionPointRec(mousePos, st->startButton.bounds)) {
-    if (st->selectedIndex >= 0 && !st->heroes.items[st->selectedIndex].locked) {
-      screenManagerSetSelectedHero(
-        st->base.screenManager, SCREEN_ID_GAME, &st->heroes.items[st->selectedIndex]
-      );
-      screenManagerSwitchTo(st->base.screenManager, SCREEN_ID_GAME);
-    }
-    return;
-  }
-
   float dropY = MENU_BAR_H + 60.0f;
   float heroGridY = dropY + DROP_CARD_H + 16.0f;
 
@@ -249,16 +227,6 @@ static void handleClick(HomeScreenState *st, Vector2 mousePos) {
 }
 
 static void handleDragStart(HomeScreenState *st, Vector2 mousePos) {
-  if (CheckCollisionPointRec(mousePos, st->startButton.bounds)) {
-    if (st->selectedIndex >= 0 && !st->heroes.items[st->selectedIndex].locked) {
-      screenManagerSetSelectedHero(
-        st->base.screenManager, SCREEN_ID_GAME, &st->heroes.items[st->selectedIndex]
-      );
-      screenManagerSwitchTo(st->base.screenManager, SCREEN_ID_GAME);
-    }
-    return;
-  }
-
   float dropY = MENU_BAR_H + 60.0f;
   float heroGridY = dropY + DROP_CARD_H + 16.0f;
 
@@ -289,6 +257,8 @@ static void handleDragStart(HomeScreenState *st, Vector2 mousePos) {
 
     if (CheckCollisionPointRec(mousePos, cardRect)) {
       st->dragging = true;
+      st->dragMoved = false;
+      st->dragStartPos = mousePos;
       st->dragSourceIndex = i;
       st->dragOffset.x = mousePos.x - (cardX + HOME_HERO_CARD_W / 2.0f);
       st->dragOffset.y = mousePos.y - (cardY + HOME_HERO_CARD_H / 2.0f);
@@ -316,6 +286,12 @@ static void handleDragMove(HomeScreenState *st, Vector2 mousePos) {
   st->dragPosition.x = mousePos.x - st->dragOffset.x;
   st->dragPosition.y = mousePos.y - st->dragOffset.y;
 
+  float dx = mousePos.x - st->dragStartPos.x;
+  float dy = mousePos.y - st->dragStartPos.y;
+  if (!st->dragMoved && dx * dx + dy * dy > 36.0f) {
+    st->dragMoved = true;
+  }
+
   float dropY = MENU_BAR_H + 60.0f;
   float dropX = (DESIGN_WIDTH - DROP_CARD_W) / 2.0f;
   Rectangle dropRect = (Rectangle){dropX, dropY, DROP_CARD_W, DROP_CARD_H};
@@ -339,9 +315,13 @@ static void handleDragEnd(HomeScreenState *st, Vector2 mousePos) {
       st->base.screenManager, SCREEN_ID_GAME, &st->heroes.items[st->dragSourceIndex]
     );
     screenManagerSwitchTo(st->base.screenManager, SCREEN_ID_GAME);
+  } else if (!st->dragMoved && st->dragSourceIndex >= 0) {
+    // A simple click selects the hero (shown in the drop card).
+    st->selectedIndex = st->dragSourceIndex;
   }
 
   st->dragging = false;
+  st->dragMoved = false;
   st->dragSourceIndex = -1;
   st->dropSlotHover = false;
 
